@@ -27,6 +27,17 @@ protected:
     virtual void BeginPlay() override;
     virtual void SetupInputComponent() override;
 
+    // Leave both empty to use the built-in Left/Right Shift mapping.
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+    UInputAction* SprintAction;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+    UInputMappingContext* SprintMappingContext;
+
+    void EnsureSprintInput();
+    void StartSprint();
+    void StopSprint();
+
     // Enhanced Input
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
     UInputMappingContext* DefaultMappingContext;

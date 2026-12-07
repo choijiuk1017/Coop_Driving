@@ -2,6 +2,7 @@
 
 
 #include "Player/PlayerCharacter.h"
+#include "Player/CoopCharacterMovementComponent.h"
 
 #include "Camera/CameraComponent.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -9,7 +10,8 @@
 #include "GameFramework/Controller.h"
 
 // Sets default values
-APlayerCharacter::APlayerCharacter()
+APlayerCharacter::APlayerCharacter(const FObjectInitializer& ObjectInitializer)
+    : Super(ObjectInitializer.SetDefaultSubobjectClass<UCoopCharacterMovementComponent>(ACharacter::CharacterMovementComponentName))
 {
  	// Set this character to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
 	PrimaryActorTick.bCanEverTick = true;
@@ -27,7 +29,7 @@ APlayerCharacter::APlayerCharacter()
     GetCharacterMovement()->bOrientRotationToMovement = true;
     GetCharacterMovement()->RotationRate = FRotator(0.f, 540.f, 0.f);
 
-    GetCharacterMovement()->MaxWalkSpeed = 500.f;
+    GetCharacterMovement()->MaxWalkSpeed = 250.f;
     GetCharacterMovement()->JumpZVelocity = 500.f;
     GetCharacterMovement()->AirControl = 0.35f;
 
@@ -52,6 +54,17 @@ void APlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	
+}
+
+void APlayerCharacter::SetSprinting(bool bSprinting)
+{
+    CastChecked<UCoopCharacterMovementComponent>(GetCharacterMovement())->bWantsToSprint = bSprinting;
+}
+
+void APlayerCharacter::UnPossessed()
+{
+    SetSprinting(false);
+    Super::UnPossessed();
 }
 
 // Called every frame

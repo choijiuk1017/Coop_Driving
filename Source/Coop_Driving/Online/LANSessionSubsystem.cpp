@@ -48,6 +48,15 @@ void ULANSessionSubsystem::Deinitialize()
         Sessions->ClearOnDestroySessionCompleteDelegate_Handle(DestroyHandle);
         Sessions->ClearOnUpdateSessionCompleteDelegate_Handle(UpdateHandle);
     }
+    // PIE shuts down its online subsystem before these UObjects are garbage collected.
+    // Removing delegates does not release our shared ownership of the interface.
+    Search.Reset();
+    Sessions.Reset();
+    bSearchScheduled = false;
+    bHosting = false;
+    bAccepting = false;
+    bUpdating = false;
+    bBusy = false;
     Super::Deinitialize();
 }
 

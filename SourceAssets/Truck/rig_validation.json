@@ -1,0 +1,51 @@
+{
+  "vertices": 12270,
+  "polygons": 14322,
+  "bones": 27,
+  "materials": [
+    "Material #27",
+    "Material #28",
+    "Material #26",
+    "Material #74",
+    "Material #75",
+    "Material #98",
+    "Material #87",
+    "Material #88",
+    "Material #89",
+    "Material #90",
+    "Material #91",
+    "Material #92"
+  ],
+  "wheel_centers_cm": {
+    "Phys_Wheel_FL": [
+      106.3124,
+      50.459,
+      30.4771
+    ],
+    "Phys_Wheel_FR": [
+      106.3124,
+      -50.459,
+      30.4771
+    ],
+    "Phys_Wheel_BL": [
+      -106.3124,
+      50.459,
+      30.4771
+    ],
+    "Phys_Wheel_BR": [
+      -106.3124,
+      -50.459,
+      30.4771
+    ]
+  },
+  "wheel_radius_cm": 30.4771,
+  "wheel_width_cm": 24.2751,
+  "validation": "All vertices weighted rigidly; hierarchy preserved below Root; wheel rotation affects only its own wheel.",
+  "fbx_roundtrip": {
+    "passed": true,
+    "max_vertex_error_m": 1.2310379476739693e-07,
+    "uv_layers": 1,
+    "bone_hierarchy": "exact match to blend",
+    "weights": "all vertices rigidly weighted"
+  }
+}

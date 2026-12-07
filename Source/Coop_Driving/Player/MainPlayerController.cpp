@@ -10,6 +10,7 @@
 #include "InputActionValue.h"
 #include "InputMappingContext.h"
 #include "Engine/LocalPlayer.h"
+#include "InputCoreTypes.h"
 
 AMainPlayerController::AMainPlayerController()
 {
@@ -40,6 +41,11 @@ void AMainPlayerController::BeginPlay()
     {
         Subsystem->AddMappingContext(DefaultMappingContext, 0);
     }
+    EnsureSprintInput();
+    if (Subsystem && SprintMappingContext)
+    {
+        Subsystem->AddMappingContext(SprintMappingContext, 1);
+    }
 }
 
 void AMainPlayerController::SetupInputComponent()
@@ -48,11 +54,43 @@ void AMainPlayerController::SetupInputComponent()
     UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(InputComponent);
     if (!EnhancedInput) return;
 
+    EnsureSprintInput();
+    EnhancedInput->BindAction(SprintAction, ETriggerEvent::Triggered, this, &AMainPlayerController::StartSprint);
+    EnhancedInput->BindAction(SprintAction, ETriggerEvent::Completed, this, &AMainPlayerController::StopSprint);
+    EnhancedInput->BindAction(SprintAction, ETriggerEvent::Canceled, this, &AMainPlayerController::StopSprint);
+
     EnhancedInput->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AMainPlayerController::Move);
     EnhancedInput->BindAction(LookAction, ETriggerEvent::Triggered, this, &AMainPlayerController::Look);
     EnhancedInput->BindAction(JumpAction, ETriggerEvent::Started, this, &AMainPlayerController::StartJump);
     EnhancedInput->BindAction(JumpAction, ETriggerEvent::Completed, this, &AMainPlayerController::StopJump);
 
+}
+
+void AMainPlayerController::EnsureSprintInput()
+{
+    if (!SprintAction)
+    {
+        SprintAction = NewObject<UInputAction>(this, TEXT("SprintAction"));
+        SprintAction->ValueType = EInputActionValueType::Boolean;
+    }
+    if (!SprintMappingContext)
+    {
+        SprintMappingContext = NewObject<UInputMappingContext>(this, TEXT("SprintMappingContext"));
+        SprintMappingContext->MapKey(SprintAction, EKeys::LeftShift);
+        SprintMappingContext->MapKey(SprintAction, EKeys::RightShift);
+    }
+}
+
+void AMainPlayerController::StartSprint()
+{
+    if (APlayerCharacter* SprintCharacter = Cast<APlayerCharacter>(GetPawn()))
+        SprintCharacter->SetSprinting(!IsMoveInputIgnored());
+}
+
+void AMainPlayerController::StopSprint()
+{
+    if (APlayerCharacter* SprintCharacter = Cast<APlayerCharacter>(GetPawn()))
+        SprintCharacter->SetSprinting(false);
 }
 
 void AMainPlayerController::Move(const FInputActionValue& Value)

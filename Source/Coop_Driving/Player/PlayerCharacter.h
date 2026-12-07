@@ -16,7 +16,12 @@ class COOP_DRIVING_API APlayerCharacter : public ACharacter
 
 public:
 	// Sets default values for this character's properties
-	APlayerCharacter();
+	APlayerCharacter(const FObjectInitializer& ObjectInitializer);
+
+    UFUNCTION(BlueprintCallable, Category = "Movement")
+    void SetSprinting(bool bSprinting);
+
+    virtual void UnPossessed() override;
 
 	void MoveCharacter(const FVector2D& MovementVector);
 
