@@ -27,3 +27,12 @@ Blender가 원본의 Root를 아마추어 객체로 해석하므로, 출력에�
 Source 폴더에 입력 FBX 원본과 ASCII→Binary 변환본을 보관했습니다.
 Blender background 모드에서 rig_truck.py 실행 후 verify_fbx.py를 실행하면 재생성과 검증이 가능합니다.
 rig_validation.json의 좌표는 Blender +X 전방/+Z 위 좌표를 cm로 표시한 값입니다.
+
+## WheelFixed 차량 설정 (2026-12-08)
+
+- `SKM_Truck_WheelFixed.fbx`: 우측 두 바퀴 메시만 Z축 180도 회전. 본과 가중치, UV는 기존과 동일.
+- 현재 FBX의 Root 기준 스케일은 100입니다. UE 5.5 `LocateBoneOffset`은 Root 기준 행렬의 역변환으로 바퀴 위치를 계산하므로, BP_TestVehicle의 Wheel Setups > Additional Offset에 실측 위치의 99%를 더했습니다. 본/임포트 스케일을 변경하면 이 보정도 다시 계산해야 합니다.
+- 접지 중심(cm): 앞 X=106.312386, 뒤 X=-106.312386, FL/BL Y=-50.459015, FR/BR Y=50.459015, Z=30.477127. 이름의 좌우는 현재 FBX의 본 이름을 유지합니다.
+- 바퀴 반지름 30.4771cm, 너비 24.2751cm. Truck_WheelsFront/Rear를 사용합니다.
+- Physics Asset: Root에 적재함 바닥/4개 벽/운전석/보닛 박스 7개. 바퀴 4개는 Kinematic 및 NoCollision이며 접지는 Chaos 서스펜션이 처리합니다.
+- 차량 COM override=(0,0,25)cm. 임시 CargoDeck 및 자동 화물 생성은 비활성 상태를 유지합니다.

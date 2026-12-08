@@ -1,0 +1,36 @@
+{
+  "modified": {
+    "Phys_Wheel_BR": {
+      "vertices": 448,
+      "pivot": [
+        -1.0631237030029297,
+        -0.5045901536941528,
+        0.3047712743282318
+      ],
+      "rotation_degrees": 180,
+      "axis": "Z"
+    },
+    "Phys_Wheel_FR": {
+      "vertices": 448,
+      "pivot": [
+        1.0631238222122192,
+        -0.5045901536941528,
+        0.3047712743282318
+      ],
+      "rotation_degrees": 180,
+      "axis": "Z"
+    }
+  },
+  "bones_unchanged": true,
+  "weights_unchanged": true,
+  "uvs_materials_unchanged": true,
+  "other_vertices_unchanged": true,
+  "independent_wheel_animation_passed": true,
+  "fbx_roundtrip": {
+    "passed": true,
+    "max_vertex_error_m": 1.2310379476739693e-07,
+    "uv_layers": 1,
+    "bone_hierarchy": "exact match to blend",
+    "weights": "all vertices rigidly weighted"
+  }
+}
