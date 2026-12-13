@@ -26,7 +26,12 @@ public:
     void SetSharedVehicle(ACoopVehicle* Vehicle);
     void ClearDrivingInput();
     ACoopVehicle* GetSharedVehicle() const { return SharedVehicle; }
-    FString GetDrivingHelp() const;
+    const TArray<EGearArrow>& GetUpPattern() const { return ShiftUpPattern; }
+    const TArray<EGearArrow>& GetDownPattern() const { return ShiftDownPattern; }
+    const TArray<EGearArrow>& GetReversePattern() const { return ReversePattern; }
+    const TArray<EGearArrow>& GetGearProgress() const { return GearProgress; }
+    const FString& GetGearFeedback() const { return GearFeedback; }
+    uint32 GetPatternRevision() const { return PatternRevision; }
 
 protected:
     virtual void BeginPlay() override;

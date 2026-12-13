@@ -6,26 +6,6 @@
 #include "Net/UnrealNetwork.h"
 #include "InputCoreTypes.h"
 
-namespace
-{
-    FString PatternText(const TArray<EGearArrow>& Pattern)
-    {
-        FString Text;
-        for (EGearArrow Arrow : Pattern)
-        {
-            if (!Text.IsEmpty()) Text += TEXT(" ");
-            switch (Arrow)
-            {
-            case EGearArrow::Up: Text += TEXT("UP"); break;
-            case EGearArrow::Down: Text += TEXT("DOWN"); break;
-            case EGearArrow::Left: Text += TEXT("LEFT"); break;
-            case EGearArrow::Right: Text += TEXT("RIGHT"); break;
-            }
-        }
-        return Text;
-    }
-}
-
 ADrivingPlayerController::ADrivingPlayerController()
 {
     bShowMouseCursor = false;
@@ -161,7 +141,7 @@ void ADrivingPlayerController::Tick(float DeltaTime)
         if (GearState.Expire(Now, GearInputTimeout))
         {
             GearProgress.Reset();
-            GearFeedback = TEXT("Timed out - new patterns");
+            GearFeedback = TEXT("시간 초과! 새 패턴에 도전하세요");
             RandomizeGearPatterns();
         }
     }
@@ -239,7 +219,7 @@ void ADrivingPlayerController::ServerGearArrow_Implementation(EGearArrow Arrow, 
     if (ExpectedRevision != PatternRevision) return;
     if (GearState.Expire(GetWorld()->GetTimeSeconds(), GearInputTimeout))
     {
-        GearFeedback = TEXT("Timed out - new patterns");
+        GearFeedback = TEXT("시간 초과! 새 패턴에 도전하세요");
         RandomizeGearPatterns();
         return;
     }
@@ -252,32 +232,12 @@ void ADrivingPlayerController::ServerGearArrow_Implementation(EGearArrow Arrow, 
         const int32 Target = Result == 3 ? (Before < 0 ? 1 : -1) : Before + Result;
         SharedVehicle->ChangeGear(Target);
         GearFeedback = Before == SharedVehicle->GetSelectedGear()
-            ? TEXT("Shift blocked: slow down / check gear limit")
-            : SharedVehicle->GetSelectedGear() < 0 ? TEXT("REVERSE (R) - pedals: W to reverse") : TEXT("Shift complete");
+            ? TEXT("속도와 기어를 확인하세요")
+            : SharedVehicle->GetSelectedGear() < 0 ? TEXT("후진 기어! W로 후진하세요") : TEXT("변속 성공!");
     }
-    else GearFeedback = Result == 2 ? TEXT("Wrong input - new patterns") : TEXT("Entering pattern...");
+    else GearFeedback = Result == 2 ? TEXT("앗! 다시 입력하세요") : TEXT("");
     if (Result != 0) RandomizeGearPatterns();
     ForceNetUpdate();
-}
-
-FString ADrivingPlayerController::GetDrivingHelp() const
-{
-    if (IsValid(SharedVehicle) && SharedVehicle->IsDrivingDisabled())
-        return TEXT("GAME OVER | Vehicle caught. Driving controls are disabled.");
-    const EDrivingRole DrivingRole = GetDrivingRole();
-    switch (DrivingRole)
-    {
-    case EDrivingRole::Steering: return TEXT("STEERING | A / D: turn");
-    case EDrivingRole::Pedals: return TEXT("PEDALS | Hold W: throttle | Repeated SPACE taps: brake");
-    case EDrivingRole::Briefing: return TEXT("BRIEFING | Guide your team. Driving controls are disabled.");
-    case EDrivingRole::Solo:
-    case EDrivingRole::Gear:
-        return FString::Printf(TEXT("%sGEAR | UP: %s\nDOWN: %s\nR / D: %s\nInput: %s\n%s"),
-            DrivingRole == EDrivingRole::Solo ? TEXT("SOLO | A / D: turn | W: throttle | Tap SPACE repeatedly: brake\n") : TEXT(""),
-            ShiftUpPattern.IsEmpty() ? TEXT("MAX") : *FString::Printf(TEXT("(%d) %s"), ShiftUpPattern.Num(), *PatternText(ShiftUpPattern)),
-            *PatternText(ShiftDownPattern), *PatternText(ReversePattern), *PatternText(GearProgress), *GearFeedback);
-    default: return TEXT("Waiting for all 4 players and role assignment...");
-    }
 }
 
 void ADrivingPlayerController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
