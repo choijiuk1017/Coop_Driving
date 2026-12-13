@@ -52,6 +52,7 @@ void UPlayerRoleComponent::AssignRole(EDrivingRole NewRole)
     */
     switch (NewRole)
     {
+    case EDrivingRole::Solo:
     case EDrivingRole::None:
         break;
 

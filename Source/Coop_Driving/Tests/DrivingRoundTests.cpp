@@ -8,6 +8,34 @@
 #include "Player/PlayerRoleComponent.h"
 #include "Player/DrivingRoleAssignment.h"
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSoloDrivingTest, "CoopDriving.Round.SoloControls",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FSoloDrivingTest::RunTest(const FString& Parameters)
+{
+    UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+    ON_SCOPE_EXIT { World->DestroyWorld(false); };
+    ACoopPlayerState* State = World->SpawnActor<ACoopPlayerState>();
+    if (!TestNotNull(TEXT("Driver state"), State)) return false;
+    UPlayerRoleComponent* Roles = State->FindComponentByClass<UPlayerRoleComponent>();
+    if (!TestNotNull(TEXT("Role component"), Roles)) return false;
+    Roles->AssignRole(EDrivingRole::Pedals);
+    Roles->AssignRole(EDrivingRole::Solo);
+    TestTrue(TEXT("Last driver loses all multiplayer restrictions"), Roles->GetAssignment().DisabilityIds.IsEmpty());
+    const EDrivingRole Controls[] = { EDrivingRole::Steering, EDrivingRole::Pedals, EDrivingRole::Gear };
+    for (EDrivingRole Control : Controls)
+    {
+        TestTrue(TEXT("Solo can operate every control"), CanDriveAs(Roles->GetRole(), Control));
+        TestFalse(TEXT("Briefing cannot drive"), CanDriveAs(EDrivingRole::Briefing, Control));
+        for (EDrivingRole Driver : Controls)
+            TestEqual(TEXT("Each crew member has only their own control"), CanDriveAs(Driver, Control), Driver == Control);
+    }
+    Roles->AssignRole(EDrivingRole::None);
+    for (EDrivingRole Control : Controls)
+        TestFalse(TEXT("Waiting removes all solo permissions"), CanDriveAs(Roles->GetRole(), Control));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDrivingRoundResetTest, "CoopDriving.Round.ResetAndReassign",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 

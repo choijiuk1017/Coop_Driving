@@ -10,6 +10,7 @@
 #include "GameFramework/PlayerStart.h"
 #include "GameFramework/Pawn.h"
 #include "EngineUtils.h"
+#include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 #include "GameMode/LobbyGameMode.h"
 #include "Kismet/GameplayStatics.h"
@@ -98,11 +99,6 @@ void ADrivingGameMode::HandleStartingNewPlayer_Implementation(
     Super::HandleStartingNewPlayer_Implementation(NewPlayer);
     ConnectVehicle(NewPlayer);
 
-    if (bRolesAssigned)
-    {
-        return;
-    }
-
     APlayerState* PlayerState =
         NewPlayer->GetPlayerState<APlayerState>();
 
@@ -133,7 +129,7 @@ void ADrivingGameMode::HandleStartingNewPlayer_Implementation(
 
 void ADrivingGameMode::Logout(AController* Exiting)
 {
-    if (ADrivingPlayerController* Driver = Cast<ADrivingPlayerController>(Exiting)) Driver->ClearDrivingInput();
+    if (ADrivingPlayerController* Driver = Cast<ADrivingPlayerController>(Exiting)) Driver->SetSharedVehicle(nullptr);
     ArrivedPlayers.RemoveAll(
         [Exiting](const TWeakObjectPtr<APlayerController>& Player)
     {
@@ -141,11 +137,14 @@ void ADrivingGameMode::Logout(AController* Exiting)
     });
 
     Super::Logout(Exiting);
+    // The outgoing controller can still be in the world's player list during Logout.
+    if (!bReturningToLobby && !GetWorld()->bIsTearingDown)
+        GetWorldTimerManager().SetTimerForNextTick(this, &ThisClass::TryAssignRoles);
 }
 
 void ADrivingGameMode::TryAssignRoles()
 {
-    if (!HasAuthority() || bRolesAssigned || bReturningToLobby)
+    if (!HasAuthority() || bReturningToLobby)
     {
         return;
     }
@@ -155,11 +154,6 @@ void ADrivingGameMode::TryAssignRoles()
     {
         return !Player.IsValid();
     });
-
-    if (ArrivedPlayers.Num() != RequiredPlayers)
-    {
-        return;
-    }
 
     TArray<UPlayerRoleComponent*> RoleComponents;
 
@@ -186,6 +180,26 @@ void ADrivingGameMode::TryAssignRoles()
 
         RoleComponents.Add(Component);
     }
+
+    // Pending controllers in a seamless transfer count too, even before their arrival callbacks.
+    if (RoleComponents.Num() == 1 && GetNumPlayers() == 1)
+    {
+        if (RoleComponents[0]->GetRole() != EDrivingRole::Solo)
+            RoleComponents[0]->AssignRole(EDrivingRole::Solo);
+        bRolesAssigned = true;
+        return;
+    }
+
+    for (UPlayerRoleComponent* Component : RoleComponents)
+    {
+        if (Component->GetRole() == EDrivingRole::Solo)
+        {
+            Component->AssignRole(EDrivingRole::None);
+            bRolesAssigned = false;
+        }
+    }
+    if (RoleComponents.IsEmpty()) bRolesAssigned = false;
+    if (RoleComponents.Num() != RequiredPlayers) return;
 
     TArray<EDrivingRole> ExistingRoles;
     for (const UPlayerRoleComponent* Component : RoleComponents)

@@ -1,6 +1,8 @@
 #include "Vehicle/DrivingPlayerController.h"
 #include "Vehicle/CoopVehicle.h"
+#include "Player/DrivingRoleAssignment.h"
 #include "GameFramework/PlayerState.h"
+#include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
 #include "InputCoreTypes.h"
 
@@ -33,7 +35,6 @@ ADrivingPlayerController::ADrivingPlayerController()
 void ADrivingPlayerController::BeginPlay()
 {
     Super::BeginPlay();
-    if (HasAuthority()) RandomizeGearPatterns();
     if (IsLocalController()) SetInputMode(FInputModeGameOnly());
     RefreshRoleBinding();
     // Read physical key edges below: old IMC assets cannot double-trigger braking or shifts.
@@ -63,6 +64,8 @@ void ADrivingPlayerController::HandleRoleAssignmentChanged()
     {
         ClearDrivingInput();
         AppliedRole = GetDrivingRole();
+        if (IsValid(SharedVehicle) && CanDriveAs(AppliedRole, EDrivingRole::Gear))
+            RandomizeGearPatterns();
     }
     if (IsLocalController())
     {
@@ -104,12 +107,12 @@ void ADrivingPlayerController::ClearDrivingInput()
     if (!HasAuthority()) return;
     if (IsValid(SharedVehicle))
     {
-        if (AppliedRole == EDrivingRole::Pedals)
+        if (CanDriveAs(AppliedRole, EDrivingRole::Pedals))
         {
             SharedVehicle->SetThrottle(0.f);
             SharedVehicle->SetBrake(0.f);
         }
-        if (AppliedRole == EDrivingRole::Steering) SharedVehicle->SetSteering(0.f);
+        if (CanDriveAs(AppliedRole, EDrivingRole::Steering)) SharedVehicle->SetSteering(0.f);
     }
     AppliedRole = EDrivingRole::None;
     BrakeState = FBrakeTapState();
@@ -142,14 +145,14 @@ void ADrivingPlayerController::Tick(float DeltaTime)
         {
             if (LastDrivingPacket < 0.0 || Now - LastDrivingPacket > 0.5)
             {
-                if (DrivingRole == EDrivingRole::Pedals)
+                if (CanDriveAs(DrivingRole, EDrivingRole::Pedals))
                 {
                     SharedVehicle->SetThrottle(0.f);
                     BrakeState = FBrakeTapState();
                 }
-                if (DrivingRole == EDrivingRole::Steering) SharedVehicle->SetSteering(0.f);
+                if (CanDriveAs(DrivingRole, EDrivingRole::Steering)) SharedVehicle->SetSteering(0.f);
             }
-            if (DrivingRole == EDrivingRole::Pedals)
+            if (CanDriveAs(DrivingRole, EDrivingRole::Pedals))
             {
                 BrakeState.Decay(DeltaTime, BrakeDecayPerSecond);
                 SharedVehicle->SetBrake(BrakeState.Pressure);
@@ -173,8 +176,8 @@ void ADrivingPlayerController::PlayerTick(float DeltaTime)
     if (IsValid(SharedVehicle) && GetViewTarget() != SharedVehicle) SetViewTarget(SharedVehicle);
     if (IsValid(SharedVehicle) && SharedVehicle->IsDrivingDisabled()) return;
 
-    const bool bThrottle = DrivingRole == EDrivingRole::Pedals && IsInputKeyDown(EKeys::W);
-    const float Steering = DrivingRole == EDrivingRole::Steering
+    const bool bThrottle = CanDriveAs(DrivingRole, EDrivingRole::Pedals) && IsInputKeyDown(EKeys::W);
+    const float Steering = CanDriveAs(DrivingRole, EDrivingRole::Steering)
         ? (IsInputKeyDown(EKeys::D) ? 1.f : 0.f) - (IsInputKeyDown(EKeys::A) ? 1.f : 0.f) : 0.f;
     InputSendElapsed += DeltaTime;
     if (InputSendElapsed >= 0.1f || bThrottle != bPreviousThrottle || Steering != PreviousSteering)
@@ -184,8 +187,8 @@ void ADrivingPlayerController::PlayerTick(float DeltaTime)
         bPreviousThrottle = bThrottle;
         PreviousSteering = Steering;
     }
-    if (DrivingRole == EDrivingRole::Pedals && WasInputKeyJustPressed(EKeys::SpaceBar)) ServerBrakeTap();
-    if (DrivingRole == EDrivingRole::Gear)
+    if (CanDriveAs(DrivingRole, EDrivingRole::Pedals) && WasInputKeyJustPressed(EKeys::SpaceBar)) ServerBrakeTap();
+    if (CanDriveAs(DrivingRole, EDrivingRole::Gear))
     {
         if (WasInputKeyJustPressed(EKeys::Up)) ServerGearArrow(EGearArrow::Up, PatternRevision);
         if (WasInputKeyJustPressed(EKeys::Down)) ServerGearArrow(EGearArrow::Down, PatternRevision);
@@ -204,18 +207,19 @@ void ADrivingPlayerController::ServerDrivingState_Implementation(bool bThrottle,
         AppliedRole = DrivingRole;
     }
     LastDrivingPacket = GetWorld()->GetTimeSeconds();
-    if (DrivingRole == EDrivingRole::Pedals) SharedVehicle->SetThrottle(bThrottle ? 1.f : 0.f);
-    if (DrivingRole == EDrivingRole::Steering && FMath::IsFinite(Steering))
+    if (CanDriveAs(DrivingRole, EDrivingRole::Pedals)) SharedVehicle->SetThrottle(bThrottle ? 1.f : 0.f);
+    if (CanDriveAs(DrivingRole, EDrivingRole::Steering) && FMath::IsFinite(Steering))
         SharedVehicle->SetSteering(FMath::Clamp(Steering, -1.f, 1.f));
 }
 
 void ADrivingPlayerController::ServerBrakeTap_Implementation()
 {
-    if (GetDrivingRole() != EDrivingRole::Pedals || !IsValid(SharedVehicle) || SharedVehicle->IsDrivingDisabled()) return;
-    if (AppliedRole != EDrivingRole::Pedals)
+    const EDrivingRole DrivingRole = GetDrivingRole();
+    if (!CanDriveAs(DrivingRole, EDrivingRole::Pedals) || !IsValid(SharedVehicle) || SharedVehicle->IsDrivingDisabled()) return;
+    if (AppliedRole != DrivingRole)
     {
         ClearDrivingInput();
-        AppliedRole = EDrivingRole::Pedals;
+        AppliedRole = DrivingRole;
     }
     BrakeState.Tap(GetWorld()->GetTimeSeconds(), BrakeTapWindow, BrakeGainPerTap);
     SharedVehicle->SetBrake(BrakeState.Pressure);
@@ -223,13 +227,14 @@ void ADrivingPlayerController::ServerBrakeTap_Implementation()
 
 void ADrivingPlayerController::ServerGearArrow_Implementation(EGearArrow Arrow, uint32 ExpectedRevision)
 {
-    if (GetDrivingRole() != EDrivingRole::Gear || !IsValid(SharedVehicle)
+    const EDrivingRole DrivingRole = GetDrivingRole();
+    if (!CanDriveAs(DrivingRole, EDrivingRole::Gear) || !IsValid(SharedVehicle)
         || SharedVehicle->IsDrivingDisabled()
         || static_cast<uint8>(Arrow) > static_cast<uint8>(EGearArrow::Right)) return;
-    if (AppliedRole != EDrivingRole::Gear)
+    if (AppliedRole != DrivingRole)
     {
         ClearDrivingInput();
-        AppliedRole = EDrivingRole::Gear;
+        AppliedRole = DrivingRole;
     }
     if (ExpectedRevision != PatternRevision) return;
     if (GearState.Expire(GetWorld()->GetTimeSeconds(), GearInputTimeout))
@@ -259,14 +264,18 @@ FString ADrivingPlayerController::GetDrivingHelp() const
 {
     if (IsValid(SharedVehicle) && SharedVehicle->IsDrivingDisabled())
         return TEXT("GAME OVER | Vehicle caught. Driving controls are disabled.");
-    switch (GetDrivingRole())
+    const EDrivingRole DrivingRole = GetDrivingRole();
+    switch (DrivingRole)
     {
     case EDrivingRole::Steering: return TEXT("STEERING | A / D: turn");
     case EDrivingRole::Pedals: return TEXT("PEDALS | Hold W: throttle | Repeated SPACE taps: brake");
     case EDrivingRole::Briefing: return TEXT("BRIEFING | Guide your team. Driving controls are disabled.");
+    case EDrivingRole::Solo:
     case EDrivingRole::Gear:
-        return FString::Printf(TEXT("GEAR | UP: %s\nDOWN: %s\nR / D: %s\nInput: %s\n%s"),
-            *PatternText(ShiftUpPattern), *PatternText(ShiftDownPattern), *PatternText(ReversePattern), *PatternText(GearProgress), *GearFeedback);
+        return FString::Printf(TEXT("%sGEAR | UP: %s\nDOWN: %s\nR / D: %s\nInput: %s\n%s"),
+            DrivingRole == EDrivingRole::Solo ? TEXT("SOLO | A / D: turn | W: throttle | Tap SPACE repeatedly: brake\n") : TEXT(""),
+            ShiftUpPattern.IsEmpty() ? TEXT("MAX") : *FString::Printf(TEXT("(%d) %s"), ShiftUpPattern.Num(), *PatternText(ShiftUpPattern)),
+            *PatternText(ShiftDownPattern), *PatternText(ReversePattern), *PatternText(GearProgress), *GearFeedback);
     default: return TEXT("Waiting for all 4 players and role assignment...");
     }
 }
@@ -285,21 +294,14 @@ void ADrivingPlayerController::GetLifetimeReplicatedProps(TArray<FLifetimeProper
 
 void ADrivingPlayerController::RandomizeGearPatterns()
 {
-    if (!HasAuthority()) return;
+    if (!HasAuthority() || !IsValid(SharedVehicle)) return;
     TArray<EGearArrow> Starts = { EGearArrow::Up, EGearArrow::Down, EGearArrow::Left, EGearArrow::Right };
     for (int32 Index = Starts.Num() - 1; Index > 0; --Index)
         Starts.Swap(Index, FMath::RandRange(0, Index));
-    TArray<EGearArrow>* Patterns[] = { &ShiftUpPattern, &ShiftDownPattern, &ReversePattern };
-    for (int32 Index = 0; Index < 3; ++Index)
-    {
-        const TArray<EGearArrow> Previous = *Patterns[Index];
-        TArray<EGearArrow>& Pattern = *Patterns[Index];
-        Pattern = { Starts[Index] };
-        for (int32 Step = 1; Step < 4; ++Step)
-            Pattern.Add(static_cast<EGearArrow>(FMath::RandRange(0, 3)));
-        if (Pattern == Previous)
-            Pattern.Last() = static_cast<EGearArrow>((static_cast<uint8>(Pattern.Last()) + 1) % 4);
-    }
+    const int32 Length = FGearPatternState::UpshiftLength(SharedVehicle->GetSelectedGear(), SharedVehicle->GetMaxForwardGear());
+    FGearPatternState::RollPattern(ShiftUpPattern, Starts[0], Length);
+    FGearPatternState::RollPattern(ShiftDownPattern, Starts[1], 4);
+    FGearPatternState::RollPattern(ReversePattern, Starts[2], 4);
     GearState = FGearPatternState();
     GearProgress.Reset();
     ++PatternRevision;

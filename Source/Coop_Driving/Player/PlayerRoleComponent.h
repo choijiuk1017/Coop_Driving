@@ -19,7 +19,8 @@ enum class EDrivingRole : uint8
 	Briefing UMETA(DisplayName = "Briefing"),
 	Steering UMETA(DisplayName = "Steering"),
 	Pedals   UMETA(DisplayName = "Pedals"),
-	Gear     UMETA(DisplayName = "Gear")
+	Gear     UMETA(DisplayName = "Gear"),
+	Solo     UMETA(DisplayName = "Solo")
 };
 
 USTRUCT(BlueprintType)

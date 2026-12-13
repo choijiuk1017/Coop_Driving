@@ -2,6 +2,7 @@
 
 
 #include "Vehicle/CoopVehicle.h"
+#include "Vehicle/DrivingInputRules.h"
 #include "ChaosVehicleMovementComponent.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -20,6 +21,19 @@ ACoopVehicle::ACoopVehicle()
 	SetReplicateMovement(true);
 	AutoPossessPlayer = EAutoReceiveInput::Disabled;
 	AutoPossessAI = EAutoPossessAI::Disabled;
+
+    // Set the component defaults before Chaos builds its physics state. BP_TestVehicle
+    // uses 30.4771 cm wheels and 7000 rpm: 25 / 50 / 80 / 120 km/h, reverse 15.
+    if (auto* Movement = Cast<UChaosWheeledVehicleMovementComponent>(GetVehicleMovementComponent()))
+    {
+        auto& Transmission = Movement->TransmissionSetup;
+        Transmission.bUseAutomaticGears = false;
+        Transmission.bUseAutoReverse = false;
+        Transmission.FinalRatio = 8.043f;
+        Transmission.ForwardGearRatios = { 4.f, 2.f, 1.25f, 5.f / 6.f };
+        Transmission.ReverseGearRatios = { 20.f / 3.f };
+    }
+
     CargoDeck = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CargoDeck"));
     CargoDeck->SetupAttachment(GetMesh());
     static ConstructorHelpers::FObjectFinder<UStaticMesh> DeckMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -69,11 +83,18 @@ void ACoopVehicle::BeginPlay()
     }
 }
 
+float ACoopVehicle::GetLaunchThrottleScale() const
+{
+    const float ForwardKmh = FVector::DotProduct(GetVelocity(), GetActorForwardVector()) * 0.036;
+    return ::GetLaunchThrottleScale(SelectedGear, ForwardKmh);
+}
+
 void ACoopVehicle::SetThrottle(float Value)
 {
 	if (!HasAuthority() || bDrivingDisabled) return;
 
-	GetVehicleMovementComponent()->SetThrottleInput(FMath::Clamp(Value, 0.f, 1.f));
+    RequestedThrottle = FMath::Clamp(Value, 0.f, 1.f);
+    GetVehicleMovementComponent()->SetThrottleInput(RequestedThrottle * GetLaunchThrottleScale());
 }
 
 void ACoopVehicle::SetBrake(float Value)
@@ -91,6 +112,12 @@ void ACoopVehicle::SetSteering(float Value)
 	GetVehicleMovementComponent()->SetSteeringInput(FMath::Clamp(Value, -1.f, 1.f));
 }
 
+int32 ACoopVehicle::GetMaxForwardGear() const
+{
+    const auto* Movement = Cast<UChaosWheeledVehicleMovementComponent>(GetVehicleMovementComponent());
+    return Movement ? Movement->TransmissionSetup.ForwardGearRatios.Num() : 0;
+}
+
 void ACoopVehicle::ChangeGear(int32 Gear)
 {
 	if (!HasAuthority() || bDrivingDisabled) return;
@@ -102,14 +129,20 @@ void ACoopVehicle::ChangeGear(int32 Gear)
 	if ((Gear < 0 && ForwardSpeed > 100.f) || (Gear > 0 && ForwardSpeed < -100.f)) return;
 	const int32 MinGear = Movement->TransmissionSetup.ReverseGearRatios.IsEmpty() ? 0 : -1;
 	SelectedGear = FMath::Clamp(Gear, MinGear, Movement->TransmissionSetup.ForwardGearRatios.Num());
+    // Keep launch torque close to the previous drivetrain in both directions.
+    const float TorqueLimit = SelectedGear < 0 ? ReverseTorqueLimit : ForwardTorqueLimit;
+    Movement->SetMaxEngineTorque(FMath::Min(Movement->EngineSetup.MaxTorque, TorqueLimit));
 	Movement->SetUseAutomaticGears(false);
 	Movement->SetTargetGear(SelectedGear, true);
+    // Reapply held W immediately, even when the gear operator is a different player.
+    SetThrottle(RequestedThrottle);
 }
 
 void ACoopVehicle::DisableDriving()
 {
     if (!HasAuthority() || bDrivingDisabled) return;
     bDrivingDisabled = true;
+    RequestedThrottle = 0.f;
     BrakePressure = 1.f;
     if (UChaosVehicleMovementComponent* Movement = GetVehicleMovementComponent())
     {

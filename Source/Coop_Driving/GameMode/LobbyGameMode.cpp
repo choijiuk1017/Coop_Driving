@@ -27,9 +27,9 @@ ALobbyGameMode::ALobbyGameMode()
         TEXT("/Game/Blueprint/BP_DrivingGameMode.BP_DrivingGameMode_C")));
 }
 
-int32 ALobbyGameMode::GetRequiredPlayers() const
+int32 ALobbyGameMode::GetRequiredPlayers()
 {
-    return RequiredPlayers;
+    return GetNumPlayers() == 1 ? 1 : RequiredPlayers;
 }
 
 bool ALobbyGameMode::StartGameLevel()
@@ -39,7 +39,7 @@ bool ALobbyGameMode::StartGameLevel()
         return false;
     }
 
-    if (GetNumPlayers() != RequiredPlayers)
+    if (GetNumPlayers() != GetRequiredPlayers())
     {
         return false;
     }

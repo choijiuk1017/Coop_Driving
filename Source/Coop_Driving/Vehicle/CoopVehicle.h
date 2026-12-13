@@ -23,7 +23,9 @@ public:
     UPROPERTY(EditDefaultsOnly, Category="Cargo") TSubclassOf<class APhysicsCargo> CargoClass;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	int32 GetSelectedGear() const { return SelectedGear; }
+    int32 GetMaxForwardGear() const;
 	float GetBrakePressure() const { return BrakePressure; }
+    float GetLaunchThrottleScale() const;
 
     UFUNCTION(BlueprintPure, Category = "Vehicle")
     bool IsDrivingDisabled() const { return bDrivingDisabled; }
@@ -45,6 +47,12 @@ public:
 protected:
 	virtual void BeginPlay() override;
 
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Transmission", meta = (ClampMin = "0", DisplayName = "Forward Torque Limit (Nm)"))
+    float ForwardTorqueLimit = 205.f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Transmission", meta = (ClampMin = "0", DisplayName = "Reverse Torque Limit (Nm)"))
+    float ReverseTorqueLimit = 120.f;
+
     UPROPERTY(Replicated, VisibleAnywhere, BlueprintReadOnly, Category = "Vehicle")
     bool bDrivingDisabled = false;
 
@@ -53,5 +61,7 @@ protected:
 
 	UPROPERTY(Replicated, VisibleAnywhere, BlueprintReadOnly, Category = "Vehicle")
 	float BrakePressure = 0.f;
-	
+
+private:
+    float RequestedThrottle = 0.f;
 };

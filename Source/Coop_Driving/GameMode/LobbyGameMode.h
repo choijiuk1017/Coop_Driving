@@ -19,7 +19,7 @@ class COOP_DRIVING_API ALobbyGameMode : public ALANGameModeBase
 public:
 	ALobbyGameMode();
 
-	int32 GetRequiredPlayers() const;
+	int32 GetRequiredPlayers();
 
 	bool StartGameLevel();
 

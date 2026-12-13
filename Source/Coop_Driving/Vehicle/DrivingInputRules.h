@@ -12,6 +12,18 @@ enum class EGearArrow : uint8
     Right
 };
 
+// Signed road speed keeps wheelspin, sideways slides and rollback from unlocking high gears.
+inline float GetLaunchThrottleScale(int32 Gear, float ForwardKmh)
+{
+    switch (Gear)
+    {
+    case 2: return 0.25f + 0.75f * FMath::Clamp(ForwardKmh / 15.f, 0.f, 1.f);
+    case 3: return FMath::Clamp((ForwardKmh - 10.f) / 20.f, 0.f, 1.f);
+    case 4: return FMath::Clamp((ForwardKmh - 20.f) / 30.f, 0.f, 1.f);
+    default: return 1.f;
+    }
+}
+
 // Server-owned state: first tap primes the brake, repeated taps build pressure.
 struct FBrakeTapState
 {
@@ -36,6 +48,24 @@ struct FGearPatternState
 {
     TArray<EGearArrow> Entered;
     double LastInputTime = -1.0;
+
+    static int32 UpshiftLength(int32 CurrentGear, int32 MaxGear)
+    {
+        if (CurrentGear >= MaxGear) return 0;
+        return 4 + 2 * FMath::Clamp(CurrentGear - 1, 0, 2);
+    }
+
+    static void RollPattern(TArray<EGearArrow>& Pattern, EGearArrow First, int32 Length)
+    {
+        TArray<EGearArrow> Previous = MoveTemp(Pattern);
+        Pattern.Reset(Length);
+        if (Length == 0) return;
+        Pattern.Add(First);
+        for (int32 Step = 1; Step < Length; ++Step)
+            Pattern.Add(static_cast<EGearArrow>(FMath::RandRange(0, 3)));
+        if (Pattern == Previous)
+            Pattern.Last() = static_cast<EGearArrow>((static_cast<uint8>(Pattern.Last()) + 1) % 4);
+    }
 
     bool Expire(double Now, float Timeout)
     {

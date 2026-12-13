@@ -23,9 +23,13 @@ void ADrivingHUD::DrawHUD()
     {
         const int32 Gear = Vehicle->GetSelectedGear();
         const FString GearLabel = Gear < 0 ? TEXT("R") : Gear == 0 ? TEXT("N") : FString::FromInt(Gear);
-        DrawText(FString::Printf(TEXT("Gear: %s | Brake: %.0f%%"),
-            *GearLabel, Vehicle->GetBrakePressure() * 100.f),
-            FLinearColor::Yellow, 24.f, Y + 6.f, GEngine->GetSmallFont(), Scale);
+        const float LaunchScale = Vehicle->IsDrivingDisabled() ? 1.f : Vehicle->GetLaunchThrottleScale();
+        const TCHAR* Hint = LaunchScale <= 0.f ? TEXT(" | NO DRIVE - SHIFT DOWN")
+            : LaunchScale < 1.f ? TEXT(" | LOW POWER - SHIFT DOWN") : TEXT("");
+        DrawText(FString::Printf(TEXT("Gear: %s | %.0f km/h | Brake: %.0f%%%s"),
+            *GearLabel, Vehicle->GetVelocity().Size2D() * 0.036, Vehicle->GetBrakePressure() * 100.f, Hint),
+            LaunchScale < 1.f ? FLinearColor(1.f, 0.45f, 0.1f) : FLinearColor::Yellow,
+            24.f, Y + 6.f, GEngine->GetSmallFont(), Scale);
     }
     else DrawText(TEXT("Waiting for shared vehicle..."), FLinearColor::Yellow, 24.f, Y + 6.f);
 }

@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
+#include "Styling/SlateBrush.h"
 #include "LANMenuGameMode.generated.h"
 
 class SWidget;
@@ -18,6 +19,9 @@ protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
+    UPROPERTY(Transient)
+    FSlateBrush TitleBackground;
+
     TSharedPtr<SWidget> MenuWidget;
     TSharedPtr<SButton> ConnectButton;
 };
