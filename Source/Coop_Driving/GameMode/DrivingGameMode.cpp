@@ -1,4 +1,5 @@
 #include "GameMode/DrivingGameMode.h"
+#include "Road/RoadGrid.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "Player/CoopPlayerState.h"
@@ -51,6 +52,11 @@ void ADrivingGameMode::InitGame(const FString& MapName, const FString& Options, 
 void ADrivingGameMode::EnsureSharedVehicle()
 {
     if (IsValid(SharedVehicle)) return;
+    if (GetNetMode() == NM_Standalone)
+    {
+        for (TActorIterator<ARoadGridGenerator> Grid(GetWorld()); Grid; ++Grid)
+            if (!Grid->bReady) return;
+    }
     for (TActorIterator<ACoopVehicle> It(GetWorld()); It; ++It)
     {
         SharedVehicle = *It;
@@ -83,6 +89,11 @@ void ADrivingGameMode::ConnectVehicle(APlayerController* Player)
 void ADrivingGameMode::StartPlay()
 {
     Super::StartPlay();
+    OnRoadGridReady();
+}
+
+void ADrivingGameMode::OnRoadGridReady()
+{
     EnsureSharedVehicle();
     for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
         ConnectVehicle(It->Get());

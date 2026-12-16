@@ -17,6 +17,7 @@ public:
     ADrivingGameMode();
     virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
     virtual void StartPlay() override;
+    void OnRoadGridReady();
     virtual void HandleStartingNewPlayer_Implementation(
         APlayerController* NewPlayer) override;
 
