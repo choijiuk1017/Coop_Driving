@@ -1,23 +1,44 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Components/ArrowComponent.h"
 #include "Engine/DataAsset.h"
 #include "GameFramework/Actor.h"
 #include "RoadGrid.generated.h"
 
 class AGimmick;
-class ULevelStreamingDynamic;
+
+UCLASS(ClassGroup=(Road), meta=(BlueprintSpawnableComponent))
+class COOP_DRIVING_API URoadGimmickPoint : public UArrowComponent
+{
+    GENERATED_BODY()
+public:
+    URoadGimmickPoint();
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gimmick") TSubclassOf<AGimmick> GimmickClass;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gimmick", meta=(ClampMin="0", ClampMax="1000"))
+    int32 Weight = 1;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gimmick") bool bEnabled = true;
+};
+
+UCLASS(Abstract, Blueprintable)
+class COOP_DRIVING_API ARoadTile : public AActor
+{
+    GENERATED_BODY()
+public:
+    ARoadTile();
+    URoadGimmickPoint* ChoosePoint(FRandomStream& Random) const;
+};
 
 UCLASS(BlueprintType)
 class COOP_DRIVING_API URoadTileSet : public UDataAsset
 {
     GENERATED_BODY()
 public:
-    UPROPERTY(EditAnywhere, Category="Tiles") TSoftObjectPtr<UWorld> Start;
-    UPROPERTY(EditAnywhere, Category="Tiles") TArray<TSoftObjectPtr<UWorld>> Straight;
-    UPROPERTY(EditAnywhere, Category="Tiles") TArray<TSoftObjectPtr<UWorld>> Left;
-    UPROPERTY(EditAnywhere, Category="Tiles") TArray<TSoftObjectPtr<UWorld>> Right;
-    UPROPERTY(EditAnywhere, Category="Tiles") TSoftObjectPtr<UWorld> Finish;
+    UPROPERTY(EditAnywhere, Category="Tiles") TSubclassOf<ARoadTile> StartTile;
+    UPROPERTY(EditAnywhere, Category="Tiles") TArray<TSubclassOf<ARoadTile>> StraightTiles;
+    UPROPERTY(EditAnywhere, Category="Tiles") TArray<TSubclassOf<ARoadTile>> LeftTiles;
+    UPROPERTY(EditAnywhere, Category="Tiles") TArray<TSubclassOf<ARoadTile>> RightTiles;
+    UPROPERTY(EditAnywhere, Category="Tiles") TSubclassOf<ARoadTile> FinishTile;
 };
 
 UCLASS()
@@ -58,10 +79,5 @@ public:
     UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="Grid") bool bReady = false;
 
 private:
-    UPROPERTY(Transient) TArray<TObjectPtr<ULevelStreamingDynamic>> Instances;
-    FRandomStream Random;
-    FTimerHandle LoadTimer;
-    double Deadline = 0;
-    void CheckTiles();
-    void Fail(const FString& Reason);
+    UPROPERTY(Transient) TArray<TObjectPtr<ARoadTile>> Instances;
 };

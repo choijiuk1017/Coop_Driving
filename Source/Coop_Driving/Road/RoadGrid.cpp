@@ -2,12 +2,11 @@
 #include "Road/GridRoute.h"
 #include "Components/ArrowComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/Level.h"
-#include "Engine/LevelStreamingDynamic.h"
+#include "Components/BoxComponent.h"
 #include "Engine/World.h"
 #include "GameMode/DrivingGameMode.h"
 #include "Gimmick/Gimmick.h"
-#include "TimerManager.h"
+
 
 ARoadGridProp::ARoadGridProp()
 {
@@ -35,89 +34,105 @@ ARoadGridGenerator::ARoadGridGenerator()
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("GridOrigin")));
 }
 
+URoadGimmickPoint::URoadGimmickPoint()
+{
+    ArrowColor = FColor::Orange;
+    ArrowSize = 3.f;
+    SetHiddenInGame(true);
+}
+
+ARoadTile::ARoadTile()
+{
+    SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("TileOrigin")));
+#if WITH_EDITORONLY_DATA
+    auto* Bounds = CreateEditorOnlyDefaultSubobject<UBoxComponent>(TEXT("GridBounds"));
+    if (Bounds)
+    {
+        Bounds->SetupAttachment(RootComponent);
+        Bounds->SetBoxExtent(FVector(GridRoute::CellSize / 2, GridRoute::CellSize / 2, 10));
+        Bounds->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Bounds->SetGenerateOverlapEvents(false);
+        Bounds->ShapeColor = FColor::Cyan;
+        Bounds->SetHiddenInGame(true);
+    }
+#endif
+}
+
+URoadGimmickPoint* ARoadTile::ChoosePoint(FRandomStream& Random) const
+{
+    TInlineComponentArray<URoadGimmickPoint*> Points(this);
+    // Component registration order can change across editor sessions.
+    Points.Sort([](const URoadGimmickPoint& A, const URoadGimmickPoint& B)
+    {
+        return A.GetFName().LexicalLess(B.GetFName());
+    });
+    URoadGimmickPoint* Selected = nullptr;
+    int32 Total = 0;
+    for (auto* Point : Points)
+    {
+        if (!Point->bEnabled || Point->Weight <= 0 || !Point->GimmickClass ||
+            Point->GimmickClass->HasAnyClassFlags(CLASS_Abstract)) continue;
+        const int32 Weight = FMath::Min(Point->Weight, 1000);
+        Total += Weight;
+        if (Random.RandRange(1, Total) <= Weight) Selected = Point;
+    }
+    return Selected;
+}
+
 void ARoadGridGenerator::BeginPlay()
 {
     Super::BeginPlay();
     if (GetNetMode() != NM_Standalone) return;
     if (bRandomizeSeed) Seed = FMath::Rand();
-    Random.Initialize(Seed);
+    FRandomStream Random(Seed);
     TArray<GridRoute::FTile> Route;
     if (!TileSet || !GridRoute::Generate(GridSize, TileCount, Random, Route))
     {
-        Fail(TEXT("Missing TileSet or invalid/unreachable grid length"));
+        UE_LOG(LogTemp, Error, TEXT("[RoadGrid] Seed=%d: missing TileSet or invalid/unreachable length"), Seed);
         return;
     }
 
+    FActorSpawnParameters Params;
+    Params.Owner = this;
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     const FRotator Base(0, GetActorRotation().Yaw, 0);
     for (const auto& Tile : Route)
     {
-        TSoftObjectPtr<UWorld> Map;
-        const TArray<TSoftObjectPtr<UWorld>>* Options = nullptr;
+        TSubclassOf<ARoadTile> Class;
+        const TArray<TSubclassOf<ARoadTile>>* Options = nullptr;
         switch (Tile.Shape)
         {
-        case GridRoute::EShape::Start: Map = TileSet->Start; break;
-        case GridRoute::EShape::Finish: Map = TileSet->Finish; break;
-        case GridRoute::EShape::Straight: Options = &TileSet->Straight; break;
-        case GridRoute::EShape::Left: Options = &TileSet->Left; break;
-        case GridRoute::EShape::Right: Options = &TileSet->Right; break;
+        case GridRoute::EShape::Start: Class = TileSet->StartTile; break;
+        case GridRoute::EShape::Finish: Class = TileSet->FinishTile; break;
+        case GridRoute::EShape::Straight: Options = &TileSet->StraightTiles; break;
+        case GridRoute::EShape::Left: Options = &TileSet->LeftTiles; break;
+        case GridRoute::EShape::Right: Options = &TileSet->RightTiles; break;
         }
         if (Options && !Options->IsEmpty())
-            Map = (*Options)[Random.RandRange(0, Options->Num()-1)];
+            Class = (*Options)[Random.RandRange(0, Options->Num()-1)];
         const FVector Offset = FVector(Tile.Cell.X, Tile.Cell.Y, 0) * GridRoute::CellSize;
-        bool bSuccess = false;
-        auto* Instance = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(this, Map,
-            GetActorLocation() + Base.RotateVector(Offset), FRotator(0, Base.Yaw + Tile.Yaw, 0), bSuccess);
-        if (!Instance || !bSuccess)
+        auto* Instance = Class ? GetWorld()->SpawnActor<ARoadTile>(Class, GetActorLocation() +
+            Base.RotateVector(Offset), FRotator(0, Base.Yaw + Tile.Yaw, 0), Params) : nullptr;
+        if (!Instance)
         {
-            Fail(FString::Printf(TEXT("Cannot load tile %d: %s"), Instances.Num(), *Map.ToString()));
+            UE_LOG(LogTemp, Error, TEXT("[RoadGrid] Seed=%d: cannot spawn tile %d at %s"), Seed,
+                Instances.Num(), *Tile.Cell.ToString());
+            for (ARoadTile* SpawnedTile : Instances) SpawnedTile->Destroy();
+            Instances.Reset();
             return;
         }
         Instances.Add(Instance);
         UE_LOG(LogTemp, Log, TEXT("[RoadGrid] %d %s %s yaw=%d"), Instances.Num()-1,
-            *Tile.Cell.ToString(), *Map.GetAssetName(), Tile.Yaw);
+            *Tile.Cell.ToString(), *Class->GetName(), Tile.Yaw);
     }
-    Deadline = GetWorld()->GetTimeSeconds() + 60;
-    GetWorldTimerManager().SetTimer(LoadTimer, this, &ThisClass::CheckTiles, 0.05f, true);
-}
 
-void ARoadGridGenerator::Fail(const FString& Reason)
-{
-    GetWorldTimerManager().ClearTimer(LoadTimer);
-    for (ULevelStreamingDynamic* Instance : Instances) Instance->SetIsRequestingUnloadAndRemoval(true);
-    UE_LOG(LogTemp, Error, TEXT("[RoadGrid] Seed=%d: %s"), Seed, *Reason);
-}
-
-void ARoadGridGenerator::CheckTiles()
-{
-    for (ULevelStreamingDynamic* Instance : Instances)
-    {
-        if (Instance->IsLevelVisible()) continue;
-        if (Instance->GetLevelStreamingState() == ELevelStreamingState::FailedToLoad ||
-            GetWorld()->GetTimeSeconds() > Deadline)
-            Fail(Instance->GetWorldAssetPackageName());
-        return;
-    }
-    GetWorldTimerManager().ClearTimer(LoadTimer);
     int32 Spawned = 0;
-    // Sample one weighted point per level instance. Never pool repeated copies of the same map.
     for (int32 Index = 1; Index < Instances.Num()-1; ++Index)
     {
-        AGimmickSpawnPoint* Selected = nullptr;
-        int32 Total = 0;
-        for (AActor* Actor : Instances[Index]->GetLoadedLevel()->Actors)
-        {
-            auto* Point = Cast<AGimmickSpawnPoint>(Actor);
-            if (!IsValid(Point) || !Point->bEnabled || Point->Weight <= 0 ||
-                !Point->GimmickClass || Point->GimmickClass->HasAnyClassFlags(CLASS_Abstract)) continue;
-            const int32 Weight = FMath::Min(Point->Weight, 1000);
-            Total += Weight;
-            if (Random.RandRange(1, Total) <= Weight) Selected = Point;
-        }
+        auto* Selected = Instances[Index]->ChoosePoint(Random);
         if (!Selected) continue;
-        FActorSpawnParameters Params;
-        Params.OverrideLevel = Selected->GetLevel();
-        Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-        if (GetWorld()->SpawnActor<AGimmick>(Selected->GimmickClass, Selected->GetActorTransform(), Params))
+        Params.Owner = Instances[Index];
+        if (GetWorld()->SpawnActor<AGimmick>(Selected->GimmickClass, Selected->GetComponentTransform(), Params))
         {
             ++Spawned;
             UE_LOG(LogTemp, Log, TEXT("[RoadGrid] Tile %d spawned %s"), Index, *Selected->GimmickClass->GetName());

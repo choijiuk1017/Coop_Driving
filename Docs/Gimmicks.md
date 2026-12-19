@@ -6,6 +6,7 @@
 AGimmick (추상 AActor)
  ├─ ACargoSpeedBump        기존 클래스/경로 유지
  ├─ ADeerGimmick
+ ├─ ARailwayGimmick       1인 주행용 건널목
  ├─ ATrafficLightGimmick
  └─ APoliceGimmick        경찰/단속반은 같은 클래스의 BP 변형으로 사용
 ```
@@ -13,7 +14,7 @@ AGimmick (추상 AActor)
 `AGimmick`은 활성화 상태(`bActive`), 내장 접근 영역, 대상 차량(`TargetVehicle`), 복제, 충돌 이벤트 연결 및 효과 알림을 관리한다. 차량을 비워 두면 `DrivingGameMode`의 공용 차량을 자동으로 사용한다. 운전 GameMode가 없는 테스트 맵에서는 배치된 첫 `CoopVehicle`을 자동 탐색하여 캐시한다. 아직 차량이 없으면 0.5초 간격으로 재시도하므로 나중에 스폰되는 차량도 찾는다. 여러 차량 중 특정 차량을 대상으로 할 때만 **Target Vehicle**을 지정한다.
 
 - **Set Gimmick Active**: 서버에서 활성화/비활성화한다. 재활성화 시 각 기믹의 관측/추격 상태를 초기화한다. `Vehicle Approach` 모드는 활성화 후 차량 접근을 기다린다.
-- **Activation Mode**: `Immediate`는 즉시 동작, `Vehicle Approach`는 내장 **ActivationZone**에 차량이 진입할 때 시작한다. 기본값은 방지턱·신호등이 Immediate, 고라니·경찰이 Vehicle Approach다. 접근 판정은 차량 원점과 이동 선분을 사용하므로 Overlap 설정이나 외부 트리거 BP가 필요 없다. 고속으로 영역을 건너뛰는 차량도 검사한다.
+- **Activation Mode**: `Immediate`는 즉시 동작, `Vehicle Approach`는 내장 **ActivationZone**에 차량이 진입할 때 시작한다. 기본값은 방지턱·신호등·건널목이 Immediate, 고라니·경찰이 Vehicle Approach다. 접근 판정은 차량 원점과 이동 선분을 사용하므로 Overlap 설정이나 외부 트리거 BP가 필요 없다. 고속으로 영역을 건너뛰는 차량도 검사한다.
 - `UpdateGimmick`: 활성화된 동안 서버에서만 실행하는 가상 함수.
 - `OnActivationChanged`: 활성화 변경 시 서버와 클라이언트의 표현·충돌 상태를 갱신하는 가상 함수.
 - `OnVehicleHit`: 공용/지정 차량과의 충돌만 서버에서 전달하는 가상 함수.
@@ -27,7 +28,16 @@ AGimmick (추상 AActor)
 
 청록색 **DirectionArrow**는 로컬 +X를 표시한다. 고라니는 횡단 방향, 신호등은 차량 통과 방향으로 맞춘다. 고라니·경찰은 선택 후 **ActivationZone → Box Extent**로 출현 구역을 조절한다. 기본 반경은 X/Y 1800cm, Z 400cm이며, 기본 도형의 비균일 스케일에 영향을 받지 않는다. 영역의 위치·회전·크기는 해당 컴포넌트에서 조절한다. 접근 전에는 몸체가 숨겨지고 충돌/고라니 중력이 꺼져 있어, 차량이 멀리 있어도 먼저 이동하거나 사라지지 않는다.
 
-코드에서는 저장된 맵이나 기존 BP 에셋을 변경하지 않았다. 기본 도형은 기능 확인용이며, 고라니/경찰 외형과 신호등 메시·발광 머티리얼은 BP에서 교체할 수 있다. 정상 인게임의 차량 조작과 라운드 흐름은 기존 DrivingGameMode를 사용한다.
+기본 도형은 기능 확인용이며, 고라니/경찰 외형과 신호등 메시·발광 머티리얼은 BP에서 교체할 수 있다. 정상 인게임의 차량 조작과 라운드 흐름은 기존 DrivingGameMode를 사용한다.
+
+### 기찻길 건널목
+
+[도로 BP 편집 가이드](RoadGrid.md)에 따라 `BP_Road_Straight`의 **GimmickPoints → Point_Railway**를 편집한다. **Gimmick Class**는 `BP_RailwayGimmick`이다. 다른 도로에도 도로 진행 방향을 +X로 맞춰 같은 포인트를 추가할 수 있다. 열차는 로컬 -Y에서 +Y로 이동한다.
+
+- **Class Defaults → Crossing**에서 **Safe Duration**(기본 8초), **Warning Duration**(3초), **Train Speed**(3000cm/s), **Track Length**(9000cm), **Train Length**(3000cm)를 조절한다. **Random Start Time**은 첫 안전 대기 시간만 무작위로 줄인다.
+- 경고 중에는 양쪽 노란 신호가 초당 두 번 깜빡이고 `WarningBell`이 `SC_RailBell`을 재생한다. 경고가 끝나면 빨간 신호가 켜지고 4량 열차가 지나간다. 통과 시간은 (철로 길이 + 열차 길이) ÷ 속도이며 기본 4초다. 열차가 빠져나가면 불이 꺼지고 다시 대기한다.
+- 기본 도형을 사용한 1인 주행용 연출이다. 철로와 열차에 차량 충돌이나 물리 효과가 없으며 열차 위치와 신호 주기는 네트워크 동기화 대상에서 제외했다.
+- `CoopDriving.Gimmick.RailwayCycle`은 경고 점멸, 통과 위치, 반복, 비활성화, 구성 메시의 충돌 설정을 검사한다.
 
 ### 방지턱: Cargo Speed Bump
 

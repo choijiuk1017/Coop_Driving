@@ -16,13 +16,14 @@ def check_world(world):
     grids = actors('RoadGridGenerator')
     if not grids or not grids[0].get_editor_property('bReady'):
         return False
+    tiles = actors('RoadTile')
+    assert len(tiles) == 10 and len({t.get_outer() for t in tiles}) == 1, 'expected ten tiles in one level'
     hazards = actors('Gimmick')
-    markers = actors('GimmickSpawnPoint')
-    assert len(markers) == 24, len(markers)
+    markers = [p for tile in tiles for p in tile.get_components_by_class(ue.RoadGimmickPoint)]
     assert len(hazards) == 8, len(hazards)
-    assert len({a.get_outer().get_path_name() for a in hazards}) == 8, 'duplicate tile'
+    assert len({a.get_owner() for a in hazards}) == 8, 'duplicate tile'
     for a in hazards:
-        assert any(p.get_outer() == a.get_outer() and p.get_editor_property('GimmickClass') == a.get_class()
+        assert any(p.get_owner() == a.get_owner() and p.get_editor_property('GimmickClass') == a.get_class()
                    for p in markers), a.get_name()
     assert len(actors('DrivingDestinationZone')) == 1, 'finish'
     props = actors('RoadGridProp')
@@ -33,7 +34,7 @@ def check_world(world):
         return False
     pos = trucks[0].get_actor_location()
     assert -50 < pos.z < 200, pos
-    ue.log('[RoadGrid] Verified 10 tiles, 24 markers, 8 independent hazards, props and truck ' + str(pos))
+    ue.log('[RoadGrid] Verified 10 BP tiles, variable markers, 8 independent hazards, props and truck ' + str(pos))
     return True
 
 
